@@ -1,0 +1,9 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+Makefile linguist-generated=true eol=lf
+
+#C/C++ source code and header file uses LF
+*.cpp eol=lf
+*.hpp eol=lf
+*.h eol=lf
+*.c eol=lf
