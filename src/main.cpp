@@ -178,6 +178,29 @@ public:
             CheckCollisionWithTail();
         }
     }
+    void PlayerControl()
+    {
+        if(IsKeyPressed(KEY_W)&&snake.direction.y!=1)
+        {
+            snake.direction={0,-1};
+            running=true;
+        }
+        else if(IsKeyPressed(KEY_S)&&snake.direction.y!=-1)
+        {
+            snake.direction={0,1};
+            running=true;
+        }
+        else if(IsKeyPressed(KEY_A)&&snake.direction.x!=1)
+        {
+            snake.direction={-1,0};
+            running=true;
+        }
+        else if(IsKeyPressed(KEY_D)&&snake.direction.x!=-1)
+        {
+            snake.direction={1,0};
+            running=true;
+        }
+    }
 
     /*Eat food. Called by Update*/
     void CheckCollisionWithFood()
@@ -241,27 +264,8 @@ int main()
     while(WindowShouldClose()==false)
     {
         /*Event handling*/
-        if(IsKeyPressed(KEY_W)&&game.snake.direction.y!=1)
-        {
-            game.snake.direction={0,-1};
-            game.running=true;
-        }
-        else if(IsKeyPressed(KEY_S)&&game.snake.direction.y!=-1)
-        {
-            game.snake.direction={0,1};
-            game.running=true;
-        }
-        else if(IsKeyPressed(KEY_A)&&game.snake.direction.x!=1)
-        {
-            game.snake.direction={-1,0};
-            game.running=true;
-        }
-        else if(IsKeyPressed(KEY_D)&&game.snake.direction.x!=-1)
-        {
-            game.snake.direction={1,0};
-            game.running=true;
-        }
-
+        game.PlayerControl();
+        
         /*Updating*/
         if(EventTrigger(0.2,&last_update_time))
         {
