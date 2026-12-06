@@ -1,4 +1,4 @@
-# <Very Cool Snake Game>
+# Very Cool Snake Game
 
 <!--
 Program Design (I) — Final Project (Snake) · NCKU CSIE
@@ -17,7 +17,7 @@ A short one-line tagline for your game. <e.g., "A neon night-market Snake with t
 
 | Student ID | Contribution (parts worked on) |
 | --- | --- |
-| <F74151518> | <Everything> |
+| F74151518 | Everything |
 
 ## Links
 
@@ -37,9 +37,9 @@ A short one-line tagline for your game. <e.g., "A neon night-market Snake with t
 
 **Build**
 
-```
-<Makefile>
-```
+
+Use the makefile
+
 
 **Run**
 
@@ -47,12 +47,9 @@ A short one-line tagline for your game. <e.g., "A neon night-market Snake with t
 <snake.exe on Windows>
 ```
 
-<Any extra setup notes: how to install the library, required files, etc.>
-
 ## Controls
 
 - **Move:** W / A / S / D  (up / left / down / right)
-- <Other keys: start / pause / restart / quit, etc.>
 
 ## Features
 
@@ -70,7 +67,8 @@ A short one-line tagline for your game. <e.g., "A neon night-market Snake with t
 
 ## Tools and Libraries Used
 
-<C++ standard library, raylib>
+- C++ standard library
+- raylib
 
 ## Use of Generative AI  (required)
 
