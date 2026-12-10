@@ -133,6 +133,48 @@ public:
 
 };
 
+class Barrier
+{
+public:
+    Vector2 position;
+    Texture2D texture;
+    Barrier(std::deque <Vector2> snake_body)
+    {
+        
+        Image image=LoadImage("./Graphics/barrier.png");/*REMINDER for me : the program would run at ":\...\snakegame"
+        where .exe lives, be care for the file route.*/
+        texture=LoadTextureFromImage(image);
+        UnloadImage(image);
+        position=Vector2{12,12};//GenerateRamPos(snake_body);
+    }
+    ~Barrier()
+    {
+        UnloadTexture(texture);
+    }
+    void Draw()
+    {
+        DrawTexture(texture,OFFSET+position.x*CELL_SIZE,OFFSET+position.y*CELL_SIZE,WHITE);
+    }
+    Vector2 GenerateRamPosCell()
+    {
+        float x=GetRandomValue(0,CELL_COUNT-1);
+        float y=GetRandomValue(0,CELL_COUNT-1);
+        return Vector2{x,y};
+    }
+    /*Generate random position for barrier*/
+    Vector2 GenerateRamPos(std::deque <Vector2> snake_body)
+    {
+        
+        Vector2 position=GenerateRamPosCell();
+        while(ElementInDeque(position,snake_body))/*Check if barrier will spawn on the snake*/
+        {
+            position=GenerateRamPosCell();
+        }
+        return position;
+    }
+
+};
+
 /*
 Use another class as a container to hold every element, logic.
 This will make code easier to understand, maintain, read, and expand.
@@ -143,6 +185,7 @@ class Game
 public:
     Snake snake=Snake();
     Food food=Food(snake.body);
+    Barrier barrier=Barrier(snake.body);
     bool running=true;
     int score=0;
     Sound eat_sound;
@@ -165,6 +208,7 @@ public:
     {
         food.Draw();
         snake.Draw();
+        barrier.Draw();
     }
 
     /*Update elements. Called every 0.2s*/
@@ -178,6 +222,8 @@ public:
             CheckCollisionWithTail();
         }
     }
+
+    /*Detect players' control*/
     void PlayerControl()
     {
         if(IsKeyPressed(KEY_W)&&snake.direction.y!=1)
