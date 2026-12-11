@@ -89,14 +89,14 @@ public:
     Vector2 position;
     Texture2D texture;
     /*constructor : called when object is created*/
-    Food(std::deque <Vector2> snake_body)
+    Food(std::deque <Vector2> snake_body,Vector2 barrier)
     {
         
         Image image=LoadImage("./Graphics/apple_from_pngtree.png");/*REMINDER for me : the program would run at ":\...snakegame"
         where .exe lives, be care for the file route.*/
         texture=LoadTextureFromImage(image);
         UnloadImage(image);
-        position=GenerateRamPos(snake_body);
+        position=GenerateRamPos(snake_body,barrier);
     }
 
     /*destructor : called when object is detroyed.
@@ -120,11 +120,11 @@ public:
         return Vector2{x,y};
     }
     /*Generate random position for food*/
-    Vector2 GenerateRamPos(std::deque <Vector2> snake_body)
+    Vector2 GenerateRamPos(std::deque <Vector2> snake_body,Vector2 barrier)
     {
         
         Vector2 position=GenerateRamPosCell();
-        while(ElementInDeque(position,snake_body))/*Check if food will spawn on the snake*/
+        while(ElementInDeque(position,snake_body)||Vector2Equals(position,barrier))/*Check if food will spawn on the snake*/
         {
             position=GenerateRamPosCell();
         }
@@ -138,14 +138,14 @@ class Barrier
 public:
     Vector2 position;
     Texture2D texture;
-    Barrier(std::deque <Vector2> snake_body)
+    Barrier(std::deque <Vector2> snake_body,Vector2 food)
     {
         
         Image image=LoadImage("./Graphics/barrier.png");/*REMINDER for me : the program would run at ":\...\snakegame"
         where .exe lives, be care for the file route.*/
         texture=LoadTextureFromImage(image);
         UnloadImage(image);
-        position=Vector2{12,12};//GenerateRamPos(snake_body);
+        position=GenerateRamPos(snake_body,food);//GenerateRamPos(snake_body);
     }
     ~Barrier()
     {
@@ -162,11 +162,11 @@ public:
         return Vector2{x,y};
     }
     /*Generate random position for barrier*/
-    Vector2 GenerateRamPos(std::deque <Vector2> snake_body)
+    Vector2 GenerateRamPos(std::deque <Vector2> snake_body,Vector2 food)
     {
         
         Vector2 position=GenerateRamPosCell();
-        while(ElementInDeque(position,snake_body))/*Check if barrier will spawn on the snake*/
+        while(ElementInDeque(position,snake_body)|| Vector2Equals(position,food))/*Check if barrier will spawn on the snake*/
         {
             position=GenerateRamPosCell();
         }
@@ -184,8 +184,8 @@ class Game
 {
 public:
     Snake snake=Snake();
-    Food food=Food(snake.body);
-    Barrier barrier=Barrier(snake.body);
+    Food food=Food(snake.body,barrier.position);
+    Barrier barrier=Barrier(snake.body,food.position);
     bool running=true;
     int score=0;
     Sound eat_sound;
@@ -220,6 +220,7 @@ public:
             CheckCollisionWithFood();
             CheckCollisionWithEdge();
             CheckCollisionWithTail();
+            CheckCollisionWithBarrier();
         }
     }
 
@@ -253,7 +254,7 @@ public:
     {
         if(Vector2Equals(snake.body[0],food.position))
         {
-            food.position=food.GenerateRamPos(snake.body);
+            food.position=food.GenerateRamPos(snake.body,barrier.position);
             snake.add_segment=true;
             ++score;
             PlaySound(eat_sound);
@@ -284,10 +285,20 @@ public:
         }
     }
 
+    /*Check if the head hit the barrier. Called by Update*/
+    void CheckCollisionWithBarrier()
+    {
+        if(Vector2Equals(snake.body[0],barrier.position))
+        {
+            GameOver();
+        }
+    }
+
     void GameOver()
     {
         snake.Reset();
-        food.position=food.GenerateRamPos(snake.body);
+        food.position=food.GenerateRamPos(snake.body,barrier.position);
+        barrier.position=barrier.GenerateRamPos(snake.body,food.position);
         running=false;
         score=0;
         PlaySound(wall_sound);
