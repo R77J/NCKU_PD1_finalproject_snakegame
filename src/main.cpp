@@ -41,6 +41,7 @@ class Snake
     public:
         std::deque <Vector2> body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
         Vector2 direction={1,0};
+        std::deque <Vector2> direction_queue;
         bool add_segment=false;
         
         /*Draw the snake on the canvas*/
@@ -56,11 +57,35 @@ class Snake
             }
         }
 
+        /*Use queue to store the direction instead of changing the value on players' input
+        Other word, we collect players' input every 16.67ms but deal with it every 0.2s
+        */
+        void QueueDirection(Vector2 new_dir)
+        {
+            if(direction_queue.size()>=2)
+            {
+                return;
+            }
+            Vector2 current_dir=direction_queue.empty()?direction:direction_queue.back();
+            /*Ignore opposite direction (180-degree turn) or duplicate direction*/
+            if((new_dir.x+current_dir.x==0 && new_dir.y+current_dir.y==0) || Vector2Equals(new_dir,current_dir))
+            {
+                return;
+            }
+            direction_queue.push_back(new_dir);
+        }
+
+
         /*Move the snake*/
         /*OMG, This is so genius to use deleting and adding block to simulate the movement of snake*/
         void Update()
         {
-            
+            if(!direction_queue.empty())
+            {
+                direction=direction_queue.front();
+                direction_queue.pop_front();
+            }
+
             body.push_front(Vector2Add(body[0],direction));
             /*Moving and growing at same frame will looks weird
             so it is better to seperate them.
@@ -80,6 +105,7 @@ class Snake
         {
             body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
             direction={1,0}; 
+            direction_queue.clear();/*Clear movement buffer*/
         }
 };
 
@@ -229,22 +255,22 @@ public:
     {
         if(IsKeyPressed(KEY_W)&&snake.direction.y!=1)
         {
-            snake.direction={0,-1};
+            snake.QueueDirection({0,-1});
             running=true;
         }
         else if(IsKeyPressed(KEY_S)&&snake.direction.y!=-1)
         {
-            snake.direction={0,1};
+            snake.QueueDirection({0,1});
             running=true;
         }
         else if(IsKeyPressed(KEY_A)&&snake.direction.x!=1)
         {
-            snake.direction={-1,0};
+            snake.QueueDirection({-1,0});
             running=true;
         }
         else if(IsKeyPressed(KEY_D)&&snake.direction.x!=-1)
         {
-            snake.direction={1,0};
+            snake.QueueDirection({1,0});
             running=true;
         }
     }
