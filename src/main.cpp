@@ -2,6 +2,7 @@
 #include <iostream>
 #include <deque>
 #include <raymath.h>
+#include <string>
 
 /*
 FunctionName
@@ -11,8 +12,44 @@ variable_name
 Color green={173,204,96,255};
 Color dark_green={43,51,24,255};
 
-int CELL_SIZE=30,CELL_COUNT=25;/* Seperating the whole canvas into 25x25 cell and each takes up 30x30 pixels.*/
-int OFFSET=75;
+int CELL_SIZE=30,CELL_COUNT_X=25,CELL_COUNT_Y=25;/* Seperating the whole canvas into cells and each takes up 30x30 pixels.*/
+const int MIN_CELLS = 5, MAX_CELLS = 40;/*Limit the max and min amount of cells*/
+const int WINDOW_WIDTH=900,WINDOW_HEIGHT=900;/*Fix window size, so the game may not exceed the frame on itch.io*/
+
+const int BASE_OFFSET=75;
+int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
+
+
+enum GameState {MENU,PLAYING}; /*Differnt tab for start menu and playing game*/
+/*Limit the amount of cell players want
+By Gemini
+*/
+
+
+/*Adjust cell size base on cell numbers and middlize
+By Gemini
+*/
+void UpdateLayout() 
+{
+    int available_width = WINDOW_WIDTH - 2 * BASE_OFFSET;
+    int available_height = WINDOW_HEIGHT - 2 * BASE_OFFSET;
+    int cell_w = available_width / CELL_COUNT_X;
+    int cell_h = available_height / CELL_COUNT_Y;
+    CELL_SIZE = (cell_w < cell_h) ? cell_w : cell_h;
+    if (CELL_SIZE < 1) CELL_SIZE = 1;
+
+    int board_w = CELL_SIZE * CELL_COUNT_X;
+    int board_h = CELL_SIZE * CELL_COUNT_Y;
+    OFFSET_X = (WINDOW_WIDTH - board_w) / 2;
+    OFFSET_Y = (WINDOW_HEIGHT - board_h) / 2;
+}
+
+int LimitValue(int value,int min_val,int max_val)
+{
+    if (value < min_val) return min_val;
+    if (value > max_val) return max_val;
+    return value;
+}
 
 bool ElementInDeque(Vector2 element,std::deque <Vector2> deque)
 {
@@ -36,6 +73,8 @@ bool EventTrigger(double interval,double *last_update_time)
     return false;
 }
 
+
+
 class Snake
 {
     public:
@@ -43,6 +82,12 @@ class Snake
         Vector2 direction={1,0};
         std::deque <Vector2> direction_queue;
         bool add_segment=false;
+
+        /*Constructor*/
+        Snake()
+        {
+            Reset();
+        }
         
         /*Draw the snake on the canvas*/
         void Draw()
@@ -51,7 +96,10 @@ class Snake
             {
                 float x=body[i].x;
                 float y=body[i].y;
-                Rectangle segment={OFFSET+x*CELL_SIZE,OFFSET+y*CELL_SIZE,(float)CELL_SIZE,(float)CELL_SIZE};
+                Rectangle segment={
+                    OFFSET_X+x*CELL_SIZE,
+                    OFFSET_Y+y*CELL_SIZE,
+                    (float)CELL_SIZE,(float)CELL_SIZE};
                 /*So only the frame we see is offset. In other word, the position value of snake have offset with what we see*/
                 DrawRectangleRounded(segment,0.5,6,dark_green);
             }
@@ -59,6 +107,7 @@ class Snake
 
         /*Use queue to store the direction instead of changing the value on players' input
         Other word, we collect players' input every 16.67ms but deal with it every 0.2s
+        By Gemini
         */
         void QueueDirection(Vector2 new_dir)
         {
@@ -103,7 +152,13 @@ class Snake
         /*Reset snake to original position and length*/
         void Reset()
         {
-            body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
+            int mid_x=CELL_COUNT_X/2,mid_y=CELL_COUNT_Y/2;
+            /*Set the position of snake body at the middle of screen*/
+            body={
+                Vector2{(float)mid_x,(float)mid_y},
+                Vector2{(float)(mid_x-1),(float)mid_y},
+                Vector2{(float)(mid_x-2),(float)mid_y}
+            };
             direction={1,0}; 
             direction_queue.clear();/*Clear movement buffer*/
         }
@@ -136,13 +191,20 @@ public:
     /*Draw the food on the canvas*/
     void Draw()
     {
-        DrawTexture(texture,OFFSET+position.x*CELL_SIZE,OFFSET+position.y*CELL_SIZE,WHITE);
+        /*Adjust the size of image, so it can fill the whole cell.
+        By Gemini
+        */
+        Rectangle src = {0, 0, (float)texture.width, (float)texture.height};
+        Rectangle dest = {(float)OFFSET_X + position.x * CELL_SIZE,
+                          (float)OFFSET_Y + position.y * CELL_SIZE,
+                          (float)CELL_SIZE, (float)CELL_SIZE};
+        DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
     }
 
     Vector2 GenerateRamPosCell()
     {
-        float x=GetRandomValue(0,CELL_COUNT-1);
-        float y=GetRandomValue(0,CELL_COUNT-1);
+        float x=GetRandomValue(0,CELL_COUNT_X-1);
+        float y=GetRandomValue(0,CELL_COUNT_Y-1);
         return Vector2{x,y};
     }
     /*Generate random position for food*/
@@ -164,6 +226,7 @@ class Barrier
 public:
     Vector2 position;
     Texture2D texture;
+    /*Constructor*/
     Barrier(std::deque <Vector2> snake_body)
     {
         
@@ -173,18 +236,26 @@ public:
         UnloadImage(image);
         position=GenerateRamPos(snake_body);//GenerateRamPos(snake_body);
     }
+    /*Destroyer*/
     ~Barrier()
     {
         UnloadTexture(texture);
     }
+    /*Adjust the size of image, so it can fill the whole cell.
+    By Gemini
+    */
     void Draw()
     {
-        DrawTexture(texture,OFFSET+position.x*CELL_SIZE,OFFSET+position.y*CELL_SIZE,WHITE);
+        Rectangle src = {0, 0, (float)texture.width, (float)texture.height};
+        Rectangle dest = {(float)OFFSET_X + position.x * CELL_SIZE,
+                          (float)OFFSET_Y + position.y * CELL_SIZE,
+                          (float)CELL_SIZE, (float)CELL_SIZE};
+        DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
     }
     Vector2 GenerateRamPosCell()
     {
-        float x=GetRandomValue(0,CELL_COUNT-1);
-        float y=GetRandomValue(0,CELL_COUNT-1);
+        float x=GetRandomValue(0,CELL_COUNT_X-1);
+        float y=GetRandomValue(0,CELL_COUNT_Y-1);
         return Vector2{x,y};
     }
     /*Generate random position for barrier*/
@@ -290,11 +361,11 @@ public:
     /*Check if snake hit the wall. Called by Update*/
     void CheckCollisionWithEdge()
     {
-        if(snake.body[0].x==CELL_COUNT || snake.body[0].x==-1)
+        if(snake.body[0].x==CELL_COUNT_X || snake.body[0].x==-1)
         {
             GameOver();
         }
-        if(snake.body[0].y==CELL_COUNT || snake.body[0].y==-1)
+        if(snake.body[0].y==CELL_COUNT_Y || snake.body[0].y==-1)
         {
             GameOver();
         }
@@ -331,41 +402,198 @@ public:
         PlaySound(wall_sound);
 
     }
+
+    /*Reset the state of game when switching to new map size
+    By Gemini
+    */
+    void ResetForNewMap()
+    {
+        snake.Reset();
+        barrier.position = barrier.GenerateRamPos(snake.body);
+        food.position = food.GenerateRamPos(snake.body, barrier.position);
+        running = true;
+        score = 0;
+    }
 };
+
+
+/*Object for start menu to keep the main function concise
+By Gemini
+*/
+class StartMenu
+{
+public:
+    
+    /*Definition*/
+    enum ActiveField{Width,Height};
+    ActiveField active_field=Width;
+
+    /*Default width & height*/
+    std::string width_input="25";
+    std::string height_input = "25";
+
+    /*Size of input boxes and button*/
+    Rectangle width_box = {390, 345, 160, 45};
+    Rectangle height_box = {390, 415, 160, 45};
+    Rectangle start_btn = {360, 510, 180, 55};
+    
+    /*Draw the start menu*/
+    void Draw()
+    {
+        ClearBackground(green);
+        DrawText("Snake Game", 305, 210, 50, dark_green);
+        DrawText("Map Size (Min 5, Max 40)", 295, 285, 24, dark_green);
+
+        /*Width input box*/
+        DrawText("Width:", 285, 355, 28, dark_green);
+        DrawRectangleRec(width_box, WHITE);
+        DrawRectangleLinesEx(width_box, 3, active_field == Width ? RED : dark_green);
+        DrawText(width_input.c_str(), (int)width_box.x + 15, (int)width_box.y + 8, 30, dark_green);
+
+        /*Height input box*/
+        DrawText("Height:", 285, 425, 28, dark_green);
+        DrawRectangleRec(height_box, WHITE);
+        DrawRectangleLinesEx(height_box, 3, active_field == Height ? RED : dark_green);
+        DrawText(height_input.c_str(), (int)height_box.x + 15, (int)height_box.y + 8, 30, dark_green);
+
+        /*Start button*/
+        DrawRectangleRounded(start_btn, 0.25f, 6, dark_green);
+        DrawText("START", (int)start_btn.x + 38, (int)start_btn.y + 13, 30, WHITE);
+
+        /*Caption*/
+        DrawText("TAB: Switch   ENTER: Start", 305, 600, 20, dark_green);
+    }
+
+    /*When return true, game start.
+    False, game doesn't start.
+    */
+    bool Update()
+    {
+        Vector2 mouse = GetMousePosition();
+        /*Check where players click*/
+        if(IsMouseButtonPressed(MOUSE_LEFT_BUTTON))
+        {
+            if(CheckCollisionPointRec(mouse, width_box))active_field=Width;
+            else if(CheckCollisionPointRec(mouse, height_box))active_field=Height;
+        }
+
+        /*Switching the select input box*/
+        if(IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN))
+        {
+            if(active_field==Width)active_field=Height;
+            else if(active_field==Height)active_field=Width;
+        }
+
+        /*& means reference in C++.
+        It can give a nickname to an existing variable.
+        */
+        std::string &target = (active_field == Width) ? width_input : height_input;
+        int key=GetCharPressed();
+        while(key > 0)
+        {
+            /*Check the input is number and the size doesn't greater than 2 digit.*/
+            if (key >= '0' && key <= '9' && target.size() < 2)
+            {
+                target.push_back((char)key);
+            }
+            key = GetCharPressed();
+        }
+        
+        /*Delete*/
+        if(IsKeyPressed(KEY_BACKSPACE) && !target.empty())
+        {
+            target.pop_back();
+        }
+
+        bool start_clicked = IsMouseButtonPressed(MOUSE_LEFT_BUTTON) &&
+                             CheckCollisionPointRec(mouse, start_btn);
+        if (IsKeyPressed(KEY_ENTER) || start_clicked)
+        {
+            int w = width_input.empty() ? MIN_CELLS : std::stoi(width_input);
+            int h = height_input.empty() ? MIN_CELLS : std::stoi(height_input);
+            CELL_COUNT_X = LimitValue(w, MIN_CELLS, MAX_CELLS);
+            CELL_COUNT_Y = LimitValue(h, MIN_CELLS, MAX_CELLS);
+
+            width_input = std::to_string(CELL_COUNT_X);
+            height_input = std::to_string(CELL_COUNT_Y);
+            UpdateLayout();/*Change the configuration of cell size*/
+            return true;
+        }
+        return false;
+    }
+
+};
+
 int main() 
 {
     /*System messages*/
     std::cout<<"Starting game..."<<std::endl;
-
-    InitWindow(2*OFFSET+CELL_SIZE*CELL_COUNT, 2*OFFSET+CELL_SIZE*CELL_COUNT, "Snake game");
+    
+    /*Setting the size of start menu*/
+    const int MENU_WIDTH = 900, MENU_HEIGHT = 900;
+    InitWindow(MENU_WIDTH, MENU_HEIGHT, "Snake game");
     
     /*Definition*/
     SetTargetFPS(60);
     Game game=Game();
+    StartMenu startmenu=StartMenu();
+    GameState state=MENU;
     double last_update_time=0;
+
+    
+    
     
     /*Game loop*/
     while(WindowShouldClose()==false)
     {
-        /*Event handling*/
-        game.PlayerControl();
-        
-        /*Updating*/
-        if(EventTrigger(0.2,&last_update_time))
+        if(state==MENU)
         {
-            game.Update();
+            if(startmenu.Update())
+            {
+                game.ResetForNewMap();
+                last_update_time=GetTime();
+                state=PLAYING;
+            }
+
+            BeginDrawing();
+            startmenu.Draw();
+            EndDrawing();
         }
+        else if(state==PLAYING)
+        {
+            /*If player press M, back to menu*/
+            if(IsKeyPressed(KEY_M))
+            {
+                state=MENU;
+                continue;
+            }
 
-        /*Drawing*/
-        BeginDrawing();
-        
-        ClearBackground(green);
-        DrawRectangleLinesEx(Rectangle{(float)OFFSET-5,(float)OFFSET-5,(float)CELL_SIZE*CELL_COUNT+10,(float)CELL_SIZE*CELL_COUNT+10},5,dark_green);
-        DrawText("Snake Game", OFFSET,20,40,WHITE);
-        DrawText(TextFormat("%i",game.score),OFFSET,CELL_SIZE*CELL_COUNT+OFFSET+5,40,WHITE);
-        game.Draw();
+            /*Event handling*/
+            game.PlayerControl();
+            
+            /*Updating*/
+            if(EventTrigger(0.2,&last_update_time))
+            {
+                game.Update();
+            }
 
-        EndDrawing();
+            /*Drawing*/
+            BeginDrawing();
+            
+            ClearBackground(green);
+            DrawRectangleLinesEx(Rectangle{
+                (float)OFFSET_X-5,(float)OFFSET_Y-5,
+                (float)CELL_SIZE*CELL_COUNT_X+10,
+                (float)CELL_SIZE*CELL_COUNT_Y+10},5,dark_green);
+
+
+            DrawText("Snake Game", OFFSET_X,OFFSET_Y-55,40,WHITE);
+            DrawText(TextFormat("%i",game.score),OFFSET_X,CELL_SIZE*CELL_COUNT_Y+OFFSET_Y+10,40,WHITE);
+            DrawText("M: Menu", OFFSET_X + 80, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            game.Draw();
+
+            EndDrawing();
+        }
     }
 
     CloseWindow();
