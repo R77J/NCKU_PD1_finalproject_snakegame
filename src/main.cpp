@@ -15,15 +15,16 @@ Color dark_green={43,51,24,255};
 int CELL_SIZE=30,CELL_COUNT_X=25,CELL_COUNT_Y=25;/* Seperating the whole canvas into cells and each takes up 30x30 pixels.*/
 const int MIN_CELLS = 5, MAX_CELLS = 40;/*Limit the max and min amount of cells*/
 const int WINDOW_WIDTH=900,WINDOW_HEIGHT=900;/*Fix window size, so the game may not exceed the frame on itch.io*/
-
 const int BASE_OFFSET=75;
 int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
+int BARRIER_AMOUNT=1;
+
+const int DEFAULT_WIN_LENGTH = 10;      // Fix victory length for general map
+const float SMALL_MAP_WIN_RATIO = 0.5f; // Use 50% of block as victory length when map is too small
 
 
-enum GameState {MENU,PLAYING}; /*Differnt tab for start menu and playing game*/
-/*Limit the amount of cell players want
-By Gemini
-*/
+enum GameState {MENU,PLAYING,VICTORY}; /*Differnt tab for start menu and playing game*/
+
 
 
 /*Adjust cell size base on cell numbers and middlize
@@ -44,6 +45,9 @@ void UpdateLayout()
     OFFSET_Y = (WINDOW_HEIGHT - board_h) / 2;
 }
 
+/*Limit the amount of cell players want
+By Gemini
+*/
 int LimitValue(int value,int min_val,int max_val)
 {
     if (value < min_val) return min_val;
@@ -73,95 +77,104 @@ bool EventTrigger(double interval,double *last_update_time)
     return false;
 }
 
+/*Calculate the length needed to win
+By Gemini*/
+int GetWinLength()
+{
+    int playable_cells = CELL_COUNT_X * CELL_COUNT_Y - BARRIER_AMOUNT; /*Minus barrier*/
+    int ratio_target = (int)(playable_cells * SMALL_MAP_WIN_RATIO);
+    if (ratio_target < 5) ratio_target = 5;
+    return (ratio_target < DEFAULT_WIN_LENGTH) ? ratio_target : DEFAULT_WIN_LENGTH;
+}
 
 
 class Snake
 {
-    public:
-        std::deque <Vector2> body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
-        Vector2 direction={1,0};
-        std::deque <Vector2> direction_queue;
-        bool add_segment=false;
+public:
+    std::deque <Vector2> body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
+    Vector2 direction={1,0};
+    std::deque <Vector2> direction_queue;
+    bool add_segment=false;
 
-        /*Constructor*/
-        Snake()
-        {
-            Reset();
-        }
+    /*Constructor*/
+    Snake()
+    {
+        Reset();
+    }
         
-        /*Draw the snake on the canvas*/
-        void Draw()
+    /*Draw the snake on the canvas*/
+    void Draw()
+    {
+        for(unsigned int i=0;i<body.size();i++)
         {
-            for(unsigned int i=0;i<body.size();i++)
-            {
-                float x=body[i].x;
-                float y=body[i].y;
-                Rectangle segment={
-                    OFFSET_X+x*CELL_SIZE,
-                    OFFSET_Y+y*CELL_SIZE,
-                    (float)CELL_SIZE,(float)CELL_SIZE};
-                /*So only the frame we see is offset. In other word, the position value of snake have offset with what we see*/
-                DrawRectangleRounded(segment,0.5,6,dark_green);
-            }
+            float x=body[i].x;
+            float y=body[i].y;
+            Rectangle segment={
+                OFFSET_X+x*CELL_SIZE,
+                OFFSET_Y+y*CELL_SIZE,
+                (float)CELL_SIZE,(float)CELL_SIZE};
+            /*So only the frame we see is offset. In other word, the position value of snake have offset with what we see*/
+            DrawRectangleRounded(segment,0.5,6,dark_green);
+        }
+    }
+
+    /*Use queue to store the direction instead of changing the value on players' input
+    Other word, we collect players' input every 16.67ms but deal with it every 0.2s
+    By Gemini
+    */
+    void QueueDirection(Vector2 new_dir)
+    {
+        if(direction_queue.size()>=2)
+        {
+            return;
+        }
+        Vector2 current_dir=direction_queue.empty()?direction:direction_queue.back();
+        /*Ignore opposite direction (180-degree turn) or duplicate direction*/
+        if((new_dir.x+current_dir.x==0 && new_dir.y+current_dir.y==0) || Vector2Equals(new_dir,current_dir))
+        {
+            return;
+        }
+        direction_queue.push_back(new_dir);
+    }
+
+
+    /*Move the snake*/
+    /*OMG, This is so genius to use deleting and adding block to simulate the movement of snake*/
+    void Update()
+    {
+        if(!direction_queue.empty())
+        {
+            direction=direction_queue.front();
+            direction_queue.pop_front();
         }
 
-        /*Use queue to store the direction instead of changing the value on players' input
-        Other word, we collect players' input every 16.67ms but deal with it every 0.2s
-        By Gemini
+        body.push_front(Vector2Add(body[0],direction));
+        /*Moving and growing at same frame will looks weird
+        so it is better to seperate them.
         */
-        void QueueDirection(Vector2 new_dir)
+        if(add_segment==true)
         {
-            if(direction_queue.size()>=2)
-            {
-                return;
-            }
-            Vector2 current_dir=direction_queue.empty()?direction:direction_queue.back();
-            /*Ignore opposite direction (180-degree turn) or duplicate direction*/
-            if((new_dir.x+current_dir.x==0 && new_dir.y+current_dir.y==0) || Vector2Equals(new_dir,current_dir))
-            {
-                return;
-            }
-            direction_queue.push_back(new_dir);
+            add_segment=false;
         }
-
-
-        /*Move the snake*/
-        /*OMG, This is so genius to use deleting and adding block to simulate the movement of snake*/
-        void Update()
+        else 
         {
-            if(!direction_queue.empty())
-            {
-                direction=direction_queue.front();
-                direction_queue.pop_front();
-            }
-
-            body.push_front(Vector2Add(body[0],direction));
-            /*Moving and growing at same frame will looks weird
-            so it is better to seperate them.
-            */
-            if(add_segment==true)
-            {
-                add_segment=false;
-            }
-            else 
-            {
-                body.pop_back();
-            }
+            body.pop_back();
         }
+    }
 
-        /*Reset snake to original position and length*/
-        void Reset()
-        {
-            int mid_x=CELL_COUNT_X/2,mid_y=CELL_COUNT_Y/2;
-            /*Set the position of snake body at the middle of screen*/
-            body={
-                Vector2{(float)mid_x,(float)mid_y},
-                Vector2{(float)(mid_x-1),(float)mid_y},
-                Vector2{(float)(mid_x-2),(float)mid_y}
-            };
-            direction={1,0}; 
-            direction_queue.clear();/*Clear movement buffer*/
-        }
+    /*Reset snake to original position and length*/
+    void Reset()
+    {
+        int mid_x=CELL_COUNT_X/2,mid_y=CELL_COUNT_Y/2;
+        /*Set the position of snake body at the middle of screen*/
+        body={
+            Vector2{(float)mid_x,(float)mid_y},
+            Vector2{(float)(mid_x-1),(float)mid_y},
+            Vector2{(float)(mid_x-2),(float)mid_y}
+        };
+        direction={1,0}; 
+        direction_queue.clear();/*Clear movement buffer*/
+    }
 };
 
 class Food
@@ -287,6 +300,8 @@ public:
     int score=0;
     Sound eat_sound;
     Sound wall_sound;
+    bool won=false;
+    int win_length=GetWinLength();
     /*Constructor*/
     Game()
     {
@@ -294,12 +309,19 @@ public:
         eat_sound=LoadSound("./Sounds/eat.mp3");
         wall_sound=LoadSound("./Sounds/wall.mp3");
     }
+    /*Destructor*/
     ~Game()
     {
         UnloadSound(eat_sound);
         UnloadSound(wall_sound);
         CloseAudioDevice();
     }
+
+    int GetCurrentLength()
+    {
+        return ((int)snake.body.size()+(snake.add_segment?1:0));
+    }
+
     /*Draw elements. Called every 16.67ms*/
     void Draw()
     {
@@ -324,22 +346,22 @@ public:
     /*Detect players' control*/
     void PlayerControl()
     {
-        if(IsKeyPressed(KEY_W)&&snake.direction.y!=1)
+        if(IsKeyPressed(KEY_W))
         {
             snake.QueueDirection({0,-1});
             running=true;
         }
-        else if(IsKeyPressed(KEY_S)&&snake.direction.y!=-1)
+        else if(IsKeyPressed(KEY_S))
         {
             snake.QueueDirection({0,1});
             running=true;
         }
-        else if(IsKeyPressed(KEY_A)&&snake.direction.x!=1)
+        else if(IsKeyPressed(KEY_A))
         {
             snake.QueueDirection({-1,0});
             running=true;
         }
-        else if(IsKeyPressed(KEY_D)&&snake.direction.x!=-1)
+        else if(IsKeyPressed(KEY_D))
         {
             snake.QueueDirection({1,0});
             running=true;
@@ -355,6 +377,14 @@ public:
             snake.add_segment=true;
             ++score;
             PlaySound(eat_sound);
+
+            /*Check whether reach the voctory length immediately*/
+            if(GetCurrentLength()>=win_length)
+            {
+                won=true;
+                running=false;
+                return ;
+            }
         }
 
     }
@@ -411,7 +441,9 @@ public:
         snake.Reset();
         barrier.position = barrier.GenerateRamPos(snake.body);
         food.position = food.GenerateRamPos(snake.body, barrier.position);
+        win_length=GetWinLength();
         running = true;
+        won=false;
         score = 0;
     }
 };
@@ -524,6 +556,59 @@ public:
 
 };
 
+/*Object for winning menu
+By Gemini
+*/
+
+enum VictoryAction {NONE,QUIT,REPLAY,BACK_TO_MENU};
+
+class VictoryMenu
+{
+public:
+    Rectangle replay_btn = {330, 420, 240, 50};
+    Rectangle menu_btn   = {330, 485, 240, 50};
+    Rectangle quit_btn   = {330, 550, 240, 50};
+
+    /*Check whether players click and what button players click*/
+    VictoryAction Update()
+    {
+        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON))
+        {
+            Vector2 mouse = GetMousePosition();
+            if (CheckCollisionPointRec(mouse, replay_btn)) return REPLAY;
+            if (CheckCollisionPointRec(mouse, menu_btn))   return BACK_TO_MENU;
+            if (CheckCollisionPointRec(mouse, quit_btn))   return QUIT;
+        }
+        return NONE;
+    }
+
+    /*Draw winning UI*/
+    void Draw(int current_length, int win_length, int score)
+    {
+        // A translucent mask, keep the last frame of the game.
+        DrawRectangle(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, Color{0, 0, 0, 150});
+
+        // Put the hint frame at mid
+        Rectangle panel = {250, 240, 400, 390};
+        DrawRectangleRounded(panel, 0.08f, 8, green);
+        DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 4, dark_green);
+
+        DrawText("YOU WIN!", 340, 275, 48, dark_green);
+        DrawText(TextFormat("Length: %i / %i", current_length, win_length), 335, 340, 24, dark_green);
+        DrawText(TextFormat("Score: %i", score), 390, 375, 24, dark_green);
+
+        DrawRectangleRounded(replay_btn, 0.25f, 6, dark_green);
+        DrawText("PLAY AGAIN", 358, 433, 26, WHITE);
+
+        DrawRectangleRounded(menu_btn, 0.25f, 6, dark_green);
+        DrawText("MENU", 412, 498, 26, WHITE);
+
+        DrawRectangleRounded(quit_btn, 0.25f, 6, Color{160, 50, 50, 255});
+        DrawText("QUIT", 415, 563, 26, WHITE);
+    }
+};
+
+
 int main() 
 {
     /*System messages*/
@@ -538,13 +623,15 @@ int main()
     Game game=Game();
     StartMenu startmenu=StartMenu();
     GameState state=MENU;
+    VictoryMenu victory_menu=VictoryMenu();
+    bool should_quit=false;
     double last_update_time=0;
 
     
     
     
     /*Game loop*/
-    while(WindowShouldClose()==false)
+    while(WindowShouldClose()==false&&!should_quit)
     {
         if(state==MENU)
         {
@@ -560,7 +647,7 @@ int main()
             EndDrawing();
         }
         else if(state==PLAYING)
-        {
+        {  
             /*If player press M, back to menu*/
             if(IsKeyPressed(KEY_M))
             {
@@ -575,6 +662,10 @@ int main()
             if(EventTrigger(0.2,&last_update_time))
             {
                 game.Update();
+                if(game.won)
+                {
+                    state=VICTORY;
+                }
             }
 
             /*Drawing*/
@@ -590,10 +681,43 @@ int main()
             DrawText("Snake Game", OFFSET_X,OFFSET_Y-55,40,WHITE);
             DrawText(TextFormat("%i",game.score),OFFSET_X,CELL_SIZE*CELL_COUNT_Y+OFFSET_Y+10,40,WHITE);
             DrawText("M: Menu", OFFSET_X + 80, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            DrawText("Goal :",OFFSET_X + 180, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            DrawText(TextFormat("%i",game.win_length),OFFSET_X + 245, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
             game.Draw();
 
             EndDrawing();
         }
+        else if(state==VICTORY)
+        {
+            VictoryAction action=victory_menu.Update();
+            if(action==REPLAY)
+            {
+                game.ResetForNewMap();
+                state=PLAYING;
+                last_update_time=GetTime();
+            }
+            else if(action==BACK_TO_MENU)
+            {
+                state=MENU;
+            }
+            else if(action==QUIT)
+            {
+                should_quit=true;
+            }
+
+            BeginDrawing();
+            ClearBackground(green);
+            DrawRectangleLinesEx(Rectangle{
+                (float)OFFSET_X - 5, (float)OFFSET_Y - 5,
+                (float)CELL_SIZE * CELL_COUNT_X + 10,
+                (float)CELL_SIZE * CELL_COUNT_Y + 10},5,dark_green);
+            DrawText("Snake Game", OFFSET_X, OFFSET_Y - 55, 40, WHITE);
+            DrawText(TextFormat("%i", game.score), OFFSET_X, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 10, 40, WHITE);
+            game.Draw();
+            victory_menu.Draw(game.GetCurrentLength(), game.win_length, game.score);
+            EndDrawing();
+        }
+
     }
 
     CloseWindow();

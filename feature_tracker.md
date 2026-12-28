@@ -10,7 +10,7 @@
 
 - [x] Snake movement (2026/12/5)
 
-- [ ] Winning codition
+- [x] Winning codition (2026/12/28)
 
 ### Booster system
 
