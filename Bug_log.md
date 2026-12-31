@@ -1,4 +1,12 @@
 # The log of bugs fix
+
+## Commit : f2dcfe4
+bug : When players hit the wall and teleported to the other side, players cannot eat the apple right next to the wall
+
+cause : Because at Game::update() original sequence is Food -> Edge. Which means Game::CheckCollisionWithFood() would check the out-range head for collision with the food first, then the head hit the wall.
+
+fix : swap the sequence of function within Game::Update()
+
 ## Commit : 29b52d375c
 bug : object barrier may try to obtain the position of object food when it has not created yet.
 

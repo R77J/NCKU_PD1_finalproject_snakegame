@@ -9,56 +9,64 @@ FunctionName
 variable_name
 */
 
-Color green={173,204,96,255};
-Color dark_green={43,51,24,255};
+/*Wrap all the global variable into a struct, then 
+1. Define this struct at main function 
+2. Pass it to every class
+3. If a external function need global variables, the class calls it need to pass the struct
+Provided by Gemini
+*/
+struct GameConfig
+{
+    Color green={173,204,96,255};
+    Color dark_green={43,51,24,255};
 
-/*Game setting******************************************************************************************************************/
-int CELL_SIZE=30,CELL_COUNT_X=25,CELL_COUNT_Y=25;/* Seperating the whole canvas into cells and each takes up 30x30 pixels.*/
-const int MIN_CELLS = 5, MAX_CELLS = 40;/*Limit the max and min amount of cells*/
-const int WINDOW_WIDTH=900,WINDOW_HEIGHT=900;/*Fix window size, so the game may not exceed the frame on itch.io*/
-const int BASE_OFFSET=75;
-int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
-int BARRIER_AMOUNT=1;
-/******************************************************************************************************************************/
+    /*Game setting******************************************************************************************************************/
+    int CELL_SIZE=30,CELL_COUNT_X=25,CELL_COUNT_Y=25;/* Seperating the whole canvas into cells and each takes up 30x30 pixels.*/
+    const int MIN_CELLS = 5, MAX_CELLS = 40;/*Limit the max and min amount of cells*/
+    const int WINDOW_WIDTH=900,WINDOW_HEIGHT=900;/*Fix window size, so the game may not exceed the frame on itch.io*/
+    const int BASE_OFFSET=75;
+    int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
+    int BARRIER_AMOUNT=1;
+    /******************************************************************************************************************************/
 
 
-/*Map setting******************************************************************************************************************/
-const int DEFAULT_WIN_LENGTH = 10;      // Fix victory length for general map
-const float SMALL_MAP_WIN_RATIO = 0.5f; // Use 50% of block as victory length when map is too small
-/******************************************************************************************************************************/
+    /*Map setting******************************************************************************************************************/
+    const int DEFAULT_WIN_LENGTH = 10;      // Fix victory length for general map
+    const float SMALL_MAP_WIN_RATIO = 0.5f; // Use 50% of block as victory length when map is too small
+    /******************************************************************************************************************************/
 
 
-/*Booster setting**************************************************************************************************************/
-const int BOOSTER_CHANCE_PERCENT = 35;   // The ratio of triggering booster
-const double NORMAL_INTERVAL = 0.2;      // Regular movement period
-const double BOOST_INTERVAL = 0.1;       // Movement period when speeding
-const double SPEED_BOOST_DURATION = 5.0; // Lasting time of speeding
-const int SIZE_REDUCE_AMOUNT = 2;        
-const int MIN_SNAKE_LENGTH = 3;          // Minimum size
-const double INVINCIBLE_DURATION = 2.0;  // Invincible time when lives loss
-/******************************************************************************************************************************/
+    /*Booster setting**************************************************************************************************************/
+    const int BOOSTER_CHANCE_PERCENT = 40;   // The ratio of triggering booster
+    const double NORMAL_INTERVAL = 0.2;      // Regular movement period
+    const double BOOST_INTERVAL = 0.1;       // Movement period when speeding
+    const double SPEED_BOOST_DURATION = 5.0; // Lasting time of speeding
+    const int SIZE_REDUCE_AMOUNT = 2;        
+    const int MIN_SNAKE_LENGTH = 3;          // Minimum size
+    const double INVINCIBLE_DURATION = 2.0;  // Invincible time when lives loss
+    /******************************************************************************************************************************/
 
+
+};
 
 enum GameState {MENU,PLAYING,VICTORY}; /*Differnt tab for start menu and playing game*/
-
-
 
 /*Adjust cell size base on cell numbers and middlize
 By Gemini
 */
-void UpdateLayout() 
+void UpdateLayout(struct GameConfig *cfg) 
 {
-    int available_width = WINDOW_WIDTH - 2 * BASE_OFFSET;
-    int available_height = WINDOW_HEIGHT - 2 * BASE_OFFSET;
-    int cell_w = available_width / CELL_COUNT_X;
-    int cell_h = available_height / CELL_COUNT_Y;
-    CELL_SIZE = (cell_w < cell_h) ? cell_w : cell_h;
-    if (CELL_SIZE < 1) CELL_SIZE = 1;
+    int available_width = (cfg->WINDOW_WIDTH) - 2 * (cfg->BASE_OFFSET);
+    int available_height = (cfg->WINDOW_HEIGHT) - 2 * (cfg->BASE_OFFSET);
+    int cell_w = available_width / (cfg->CELL_COUNT_X);
+    int cell_h = available_height / (cfg->CELL_COUNT_Y);
+    cfg->CELL_SIZE = (cell_w < cell_h) ? cell_w : cell_h;
+    if (cfg->CELL_SIZE < 1) cfg->CELL_SIZE = 1;
 
-    int board_w = CELL_SIZE * CELL_COUNT_X;
-    int board_h = CELL_SIZE * CELL_COUNT_Y;
-    OFFSET_X = (WINDOW_WIDTH - board_w) / 2;
-    OFFSET_Y = (WINDOW_HEIGHT - board_h) / 2;
+    int board_w = (cfg->CELL_SIZE) * (cfg->CELL_COUNT_X);
+    int board_h = (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y);
+    cfg->OFFSET_X = (cfg->WINDOW_WIDTH - board_w) / 2;
+    cfg->OFFSET_Y = (cfg->WINDOW_HEIGHT - board_h) / 2;
 }
 
 /*Limit the amount of cell players want
@@ -95,25 +103,27 @@ bool EventTrigger(double interval,double *last_update_time)
 
 /*Calculate the length needed to win
 By Gemini*/
-int GetWinLength()
+int GetWinLength(GameConfig *cfg)
 {
-    int playable_cells = CELL_COUNT_X * CELL_COUNT_Y - BARRIER_AMOUNT; /*Minus barrier*/
-    int ratio_target = (int)(playable_cells * SMALL_MAP_WIN_RATIO);
+    int playable_cells = (cfg->CELL_COUNT_X) * (cfg->CELL_COUNT_Y) - (cfg->BARRIER_AMOUNT); /*Minus barrier*/
+    int ratio_target = (int)(playable_cells * (cfg->SMALL_MAP_WIN_RATIO));
     if (ratio_target < 5) ratio_target = 5;
-    return (ratio_target < DEFAULT_WIN_LENGTH) ? ratio_target : DEFAULT_WIN_LENGTH;
+    return (ratio_target < cfg->DEFAULT_WIN_LENGTH) ? ratio_target : cfg->DEFAULT_WIN_LENGTH;
 }
 
 
 class Snake
 {
 public:
+    GameConfig *cfg;
     std::deque <Vector2> body={Vector2{6,9},Vector2{5,9},Vector2{4,9}};
     Vector2 direction={1,0};
     std::deque <Vector2> direction_queue;
     bool add_segment=false;
+    Vector2 prev_tail={};
 
     /*Constructor*/
-    Snake()
+    Snake(struct GameConfig *game_config_variable):cfg(game_config_variable)
     {
         Reset();
     }
@@ -122,7 +132,7 @@ public:
     void Draw(bool is_invincible=false)
     {
         /*Let the color of snake be dynamic*/
-        Color snake_color=dark_green;
+        Color snake_color=cfg->dark_green;
         if(is_invincible&&((int)(GetTime()*10)%2==0))
         {
             snake_color=Color{43,51,24,120};
@@ -133,9 +143,9 @@ public:
             float x=body[i].x;
             float y=body[i].y;
             Rectangle segment={
-                OFFSET_X+x*CELL_SIZE,
-                OFFSET_Y+y*CELL_SIZE,
-                (float)CELL_SIZE,(float)CELL_SIZE};
+                (cfg->OFFSET_X)+x*(cfg->CELL_SIZE),
+                (cfg->OFFSET_Y)+y*(cfg->CELL_SIZE),
+                (float)(cfg->CELL_SIZE),(float)(cfg->CELL_SIZE)};
             /*So only the frame we see is offset. In other word, the position value of snake have offset with what we see*/
             DrawRectangleRounded(segment,0.5,6,snake_color);
         }
@@ -147,7 +157,7 @@ public:
     void Shrink(int count)
     {
         add_segment = false; // Deduct the increment by eating apple
-        for (int i = 0; i < count && (int)body.size() > MIN_SNAKE_LENGTH; ++i)
+        for (int i = 0; i < count && (int)body.size() > cfg->MIN_SNAKE_LENGTH; ++i)
         {
             body.pop_back();
         }
@@ -193,6 +203,7 @@ public:
         }
         else 
         {
+            prev_tail=body.back();/*Record the position of the tail that just been removed*/
             body.pop_back();
         }
     }
@@ -200,7 +211,8 @@ public:
     /*Reset snake to original position and length*/
     void Reset()
     {
-        int mid_x=CELL_COUNT_X/2,mid_y=CELL_COUNT_Y/2;
+        int mid_x=(cfg->CELL_COUNT_X)/2;
+        int mid_y=(cfg->CELL_COUNT_Y)/2;
         /*Set the position of snake body at the middle of screen*/
         body={
             Vector2{(float)mid_x,(float)mid_y},
@@ -215,10 +227,12 @@ public:
 class Food
 {
 public:
+    GameConfig *cfg;
     Vector2 position;
     Texture2D texture;
     /*constructor : called when object is created*/
-    Food(std::deque <Vector2> snake_body,Vector2 barrier)
+    Food(struct GameConfig *game_config_variable,std::deque <Vector2> snake_body,Vector2 barrier)
+    :cfg(game_config_variable)
     {
         
         Image image=LoadImage("./Graphics/apple_from_pngtree.png");/*REMINDER for me : the program would run at ":\...snakegame"
@@ -243,16 +257,16 @@ public:
         By Gemini
         */
         Rectangle src = {0, 0, (float)texture.width, (float)texture.height};
-        Rectangle dest = {(float)OFFSET_X + position.x * CELL_SIZE,
-                          (float)OFFSET_Y + position.y * CELL_SIZE,
-                          (float)CELL_SIZE, (float)CELL_SIZE};
+        Rectangle dest = {(float)((cfg->OFFSET_X) + position.x * (cfg->CELL_SIZE)),
+                          (float)((cfg->OFFSET_Y) + position.y * (cfg->CELL_SIZE)),
+                          (float)(cfg->CELL_SIZE), (float)(cfg->CELL_SIZE)};
         DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
     }
 
     Vector2 GenerateRamPosCell()
     {
-        float x=GetRandomValue(0,CELL_COUNT_X-1);
-        float y=GetRandomValue(0,CELL_COUNT_Y-1);
+        float x=GetRandomValue(0,cfg->CELL_COUNT_X-1);
+        float y=GetRandomValue(0,cfg->CELL_COUNT_Y-1);
         return Vector2{x,y};
     }
     /*Generate random position for food*/
@@ -272,10 +286,11 @@ public:
 class Barrier
 {
 public:
+    GameConfig *cfg;
     Vector2 position;
     Texture2D texture;
     /*Constructor*/
-    Barrier(std::deque <Vector2> snake_body)
+    Barrier(struct GameConfig *game_config_variable,std::deque <Vector2> snake_body):cfg(game_config_variable)
     {
         
         Image image=LoadImage("./Graphics/barrier.png");/*REMINDER for me : the program would run at ":\...\snakegame"
@@ -295,15 +310,15 @@ public:
     void Draw()
     {
         Rectangle src = {0, 0, (float)texture.width, (float)texture.height};
-        Rectangle dest = {(float)OFFSET_X + position.x * CELL_SIZE,
-                          (float)OFFSET_Y + position.y * CELL_SIZE,
-                          (float)CELL_SIZE, (float)CELL_SIZE};
+        Rectangle dest = {(float)((cfg->OFFSET_X) + position.x * (cfg->CELL_SIZE)),
+                          (float)((cfg->OFFSET_Y) + position.y * (cfg->CELL_SIZE)),
+                          (float)(cfg->CELL_SIZE), (float)(cfg->CELL_SIZE)};
         DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
     }
     Vector2 GenerateRamPosCell()
     {
-        float x=GetRandomValue(0,CELL_COUNT_X-1);
-        float y=GetRandomValue(0,CELL_COUNT_Y-1);
+        float x=GetRandomValue(0,cfg->CELL_COUNT_X-1);
+        float y=GetRandomValue(0,cfg->CELL_COUNT_Y-1);
         return Vector2{x,y};
     }
     /*Generate random position for barrier*/
@@ -328,15 +343,16 @@ Better structure
 class Game
 {
 public:
-    Snake snake=Snake();
-    Barrier barrier=Barrier(snake.body);
-    Food food=Food(snake.body,barrier.position);
+    GameConfig* cfg;
+    Snake snake;
+    Barrier barrier;
+    Food food;
     bool running=true;
     int score=0;
     Sound eat_sound;
     Sound wall_sound;
     bool won=false;
-    int win_length=GetWinLength();
+    int win_length;
     int extra_lives = 0;
     double speed_boost_until = 0.0;
     double invincible_until = 0.0;
@@ -344,8 +360,13 @@ public:
     double booster_msg_until = 0.0;
 
     
-    /*Constructor*/
-    Game()
+    /*Constructor*//*member initializer list*/
+    Game(struct GameConfig *game_config_variable)
+    :cfg(game_config_variable),
+    snake(game_config_variable),
+    barrier(game_config_variable,snake.body),
+    food(game_config_variable,snake.body,barrier.position),
+    win_length(GetWinLength(game_config_variable))
     {
         InitAudioDevice();
         eat_sound=LoadSound("./Sounds/eat.mp3");
@@ -376,12 +397,12 @@ public:
     */
     double GetMoveInterval()
     {
-        return IsSpeedBoosted() ? BOOST_INTERVAL : NORMAL_INTERVAL;
+        return IsSpeedBoosted() ? cfg->BOOST_INTERVAL : cfg->NORMAL_INTERVAL;
     }
 
     int GetCurrentLength()
     {
-        return ((int)snake.body.size()+(snake.add_segment?1:0));
+        return ((int)snake.body.size());
     }
 
     /*Draw elements. Called every 16.67ms*/
@@ -411,18 +432,18 @@ public:
     */
     void TryTriggerBooster()
     {
-        if (GetRandomValue(0, 99) >= BOOSTER_CHANCE_PERCENT) return;
+        if (GetRandomValue(0, 99) >= cfg->BOOSTER_CHANCE_PERCENT) return;
 
         int type = GetRandomValue(0, 2);
         double now = GetTime();
         if (type == 0)
         {
-            speed_boost_until = now + SPEED_BOOST_DURATION;
+            speed_boost_until = now + cfg->SPEED_BOOST_DURATION;
             booster_msg = "Speed Boost for 5s !";
         }
         else if (type == 1)
         {
-            snake.Shrink(SIZE_REDUCE_AMOUNT);
+            snake.Shrink(cfg->SIZE_REDUCE_AMOUNT);
             booster_msg = "Size Reduced by 2";
         }
         else
@@ -470,6 +491,8 @@ public:
             /*Check whether reach the voctory length immediately*/
             if(score>=win_length)
             {
+                snake.body.push_back(snake.prev_tail);/*When player win, we use push_back to add tail*/
+                snake.add_segment=false;              /*So we set add_segment to false*/
                 won=true;
                 running=false;
                 return ;
@@ -495,7 +518,7 @@ public:
         if (extra_lives > 0)
         {
             --extra_lives;
-            invincible_until = GetTime() + INVINCIBLE_DURATION;
+            invincible_until = GetTime() + cfg->INVINCIBLE_DURATION;
             booster_msg = "Life Used! Invincible!";
             booster_msg_until = GetTime() + 2.0;
             PlaySound(wall_sound);
@@ -511,8 +534,8 @@ public:
     void CheckCollisionWithEdge()
     {
         /*Compact the detection of collision with wall into one boolean*/
-        bool is_hit_edge=(snake.body[0].x>=CELL_COUNT_X || snake.body[0].x<0||
-            snake.body[0].y>=CELL_COUNT_Y || snake.body[0].y<0);
+        bool is_hit_edge=(snake.body[0].x>=cfg->CELL_COUNT_X || snake.body[0].x<0||
+            snake.body[0].y>=cfg->CELL_COUNT_Y || snake.body[0].y<0);
 
         if(!is_hit_edge)
         {
@@ -522,11 +545,11 @@ public:
         if(HandleFatalCollision())
         {
             /*Teleport snake to the other side of map when collide*/
-            if (snake.body[0].x >= CELL_COUNT_X) snake.body[0].x = 0;
-            else if (snake.body[0].x < 0) snake.body[0].x = (float)(CELL_COUNT_X - 1);
+            if (snake.body[0].x >= cfg->CELL_COUNT_X) snake.body[0].x = 0;
+            else if (snake.body[0].x < 0) snake.body[0].x = (float)(cfg->CELL_COUNT_X - 1);
 
-            if (snake.body[0].y >= CELL_COUNT_Y) snake.body[0].y = 0;
-            else if (snake.body[0].y < 0) snake.body[0].y = (float)(CELL_COUNT_Y - 1);
+            if (snake.body[0].y >= cfg->CELL_COUNT_Y) snake.body[0].y = 0;
+            else if (snake.body[0].y < 0) snake.body[0].y = (float)(cfg->CELL_COUNT_Y - 1);
         }
         else
         {
@@ -593,7 +616,7 @@ public:
         snake.Reset();
         barrier.position = barrier.GenerateRamPos(snake.body);
         food.position = food.GenerateRamPos(snake.body, barrier.position);
-        win_length=GetWinLength();
+        win_length=GetWinLength(cfg);
         ClearBoosterState();
         running = true;
         won=false;
@@ -610,6 +633,7 @@ class StartMenu
 public:
     
     /*Definition*/
+    GameConfig *cfg;
     enum ActiveField{Width,Height};
     ActiveField active_field=Width;
 
@@ -621,32 +645,38 @@ public:
     Rectangle width_box = {390, 345, 160, 45};
     Rectangle height_box = {390, 415, 160, 45};
     Rectangle start_btn = {360, 510, 180, 55};
+
+    /*Constructor*/
+    StartMenu(struct GameConfig *game_config_variable):cfg(game_config_variable)
+    {
+
+    }
     
     /*Draw the start menu*/
     void Draw()
     {
-        ClearBackground(green);
-        DrawText("Snake Game", 305, 210, 50, dark_green);
-        DrawText("Map Size (Min 5, Max 40)", 295, 285, 24, dark_green);
+        ClearBackground(cfg->green);
+        DrawText("Snake Game", 305, 210, 50, cfg->dark_green);
+        DrawText("Map Size (Min 5, Max 40)", 295, 285, 24, cfg->dark_green);
 
         /*Width input box*/
-        DrawText("Width:", 285, 355, 28, dark_green);
+        DrawText("Width:", 285, 355, 28, cfg->dark_green);
         DrawRectangleRec(width_box, WHITE);
-        DrawRectangleLinesEx(width_box, 3, active_field == Width ? RED : dark_green);
-        DrawText(width_input.c_str(), (int)width_box.x + 15, (int)width_box.y + 8, 30, dark_green);
+        DrawRectangleLinesEx(width_box, 3, active_field == Width ? RED : cfg->dark_green);
+        DrawText(width_input.c_str(), (int)width_box.x + 15, (int)width_box.y + 8, 30, cfg->dark_green);
 
         /*Height input box*/
-        DrawText("Height:", 285, 425, 28, dark_green);
+        DrawText("Height:", 285, 425, 28, cfg->dark_green);
         DrawRectangleRec(height_box, WHITE);
-        DrawRectangleLinesEx(height_box, 3, active_field == Height ? RED : dark_green);
-        DrawText(height_input.c_str(), (int)height_box.x + 15, (int)height_box.y + 8, 30, dark_green);
+        DrawRectangleLinesEx(height_box, 3, active_field == Height ? RED : cfg->dark_green);
+        DrawText(height_input.c_str(), (int)height_box.x + 15, (int)height_box.y + 8, 30, cfg->dark_green);
 
         /*Start button*/
-        DrawRectangleRounded(start_btn, 0.25f, 6, dark_green);
+        DrawRectangleRounded(start_btn, 0.25f, 6, cfg->dark_green);
         DrawText("START", (int)start_btn.x + 38, (int)start_btn.y + 13, 30, WHITE);
 
         /*Caption*/
-        DrawText("TAB: Switch   ENTER: Start", 305, 600, 20, dark_green);
+        DrawText("TAB: Switch   ENTER: Start", 305, 600, 20, cfg->dark_green);
     }
 
     /*When return true, game start.
@@ -694,14 +724,14 @@ public:
                              CheckCollisionPointRec(mouse, start_btn);
         if (IsKeyPressed(KEY_ENTER) || start_clicked)
         {
-            int w = width_input.empty() ? MIN_CELLS : std::stoi(width_input);
-            int h = height_input.empty() ? MIN_CELLS : std::stoi(height_input);
-            CELL_COUNT_X = LimitValue(w, MIN_CELLS, MAX_CELLS);
-            CELL_COUNT_Y = LimitValue(h, MIN_CELLS, MAX_CELLS);
+            int w = width_input.empty() ? cfg->MIN_CELLS : std::stoi(width_input);
+            int h = height_input.empty() ? cfg->MIN_CELLS : std::stoi(height_input);
+            cfg->CELL_COUNT_X = LimitValue(w, cfg->MIN_CELLS, cfg->MAX_CELLS);
+            cfg->CELL_COUNT_Y = LimitValue(h, cfg->MIN_CELLS, cfg->MAX_CELLS);
 
-            width_input = std::to_string(CELL_COUNT_X);
-            height_input = std::to_string(CELL_COUNT_Y);
-            UpdateLayout();/*Change the configuration of cell size*/
+            width_input = std::to_string(cfg->CELL_COUNT_X);
+            height_input = std::to_string(cfg->CELL_COUNT_Y);
+            UpdateLayout(cfg);/*Change the configuration of cell size*/
             return true;
         }
         return false;
@@ -718,9 +748,15 @@ enum VictoryAction {NONE,QUIT,REPLAY,BACK_TO_MENU};
 class VictoryMenu
 {
 public:
+    GameConfig *cfg;
     Rectangle replay_btn = {330, 420, 240, 50};
     Rectangle menu_btn   = {330, 485, 240, 50};
     Rectangle quit_btn   = {330, 550, 240, 50};
+
+    VictoryMenu(struct GameConfig *game_config_variable):cfg(game_config_variable)
+    {
+
+    }
 
     /*Check whether players click and what button players click*/
     VictoryAction Update()
@@ -739,21 +775,21 @@ public:
     void Draw(int current_length, int score)
     {
         // A translucent mask, keep the last frame of the game.
-        DrawRectangle(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, Color{0, 0, 0, 150});
+        DrawRectangle(0, 0, cfg->WINDOW_WIDTH, cfg->WINDOW_HEIGHT, Color{0, 0, 0, 150});
 
         // Put the hint frame at mid
         Rectangle panel = {250, 240, 400, 390};
-        DrawRectangleRounded(panel, 0.08f, 8, green);
-        DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 4, dark_green);
+        DrawRectangleRounded(panel, 0.08f, 8, cfg->green);
+        DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 4, cfg->dark_green);
 
-        DrawText("YOU WIN!", 340, 275, 48, dark_green);
-        DrawText(TextFormat("Length: %i ", current_length), 390, 340, 24, dark_green);
-        DrawText(TextFormat("Score: %i", score), 390, 375, 24, dark_green);
+        DrawText("YOU WIN!", 340, 275, 48, cfg->dark_green);
+        DrawText(TextFormat("Length: %i ", current_length), 390, 340, 24, cfg->dark_green);
+        DrawText(TextFormat("Score: %i", score), 390, 375, 24, cfg->dark_green);
 
-        DrawRectangleRounded(replay_btn, 0.25f, 6, dark_green);
+        DrawRectangleRounded(replay_btn, 0.25f, 6, cfg->dark_green);
         DrawText("PLAY AGAIN", 358, 433, 26, WHITE);
 
-        DrawRectangleRounded(menu_btn, 0.25f, 6, dark_green);
+        DrawRectangleRounded(menu_btn, 0.25f, 6, cfg->dark_green);
         DrawText("MENU", 412, 498, 26, WHITE);
 
         DrawRectangleRounded(quit_btn, 0.25f, 6, Color{160, 50, 50, 255});
@@ -773,10 +809,12 @@ int main()
     
     /*Definition*/
     SetTargetFPS(60);
-    Game game=Game();
-    StartMenu startmenu=StartMenu();
+    struct GameConfig config;      /*Build a entity in memory first*/
+    struct GameConfig *cfg=&config;/*Then let a pointer point to it*/
+    Game game=Game(cfg);
+    StartMenu startmenu=StartMenu(cfg);
     GameState state=MENU;
-    VictoryMenu victory_menu=VictoryMenu();
+    VictoryMenu victory_menu=VictoryMenu(cfg);
     bool should_quit=false;
     double last_update_time=0;
 
@@ -824,23 +862,26 @@ int main()
             /*Drawing*/
             BeginDrawing();
             
-            ClearBackground(green);
+
+            ClearBackground(cfg->green);
+            /*Draw the part that is on the frame*/
             DrawRectangleLinesEx(Rectangle{
-                (float)OFFSET_X-5,(float)OFFSET_Y-5,
-                (float)CELL_SIZE*CELL_COUNT_X+10,
-                (float)CELL_SIZE*CELL_COUNT_Y+10},5,dark_green);
+                (float)((cfg->OFFSET_X)-5),(float)((cfg->OFFSET_Y)-5),
+                (float)((cfg->CELL_SIZE)*(cfg->CELL_COUNT_X)+10),
+                (float)((cfg->CELL_SIZE)*(cfg->CELL_COUNT_Y)+10)},5,cfg->dark_green);
 
 
-            DrawText("Snake Game", OFFSET_X,OFFSET_Y-55,40,WHITE);
+            DrawText("Snake Game", cfg->OFFSET_X,cfg->OFFSET_Y-55,40,WHITE);
             DrawText(TextFormat("%i",game.score)
-            ,OFFSET_X,CELL_SIZE*CELL_COUNT_Y+OFFSET_Y+10,40,WHITE);
-            DrawText("M: Menu", OFFSET_X + 80, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            ,cfg->OFFSET_X,(cfg->CELL_SIZE)*(cfg->CELL_COUNT_Y)+(cfg->OFFSET_Y)+10,40,WHITE);
+            DrawText("M: Menu", cfg->OFFSET_X + 80, (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + (cfg->OFFSET_Y) + 20,
+             20, cfg->dark_green);
             /*Display the winning condition*/
             DrawText(TextFormat("Goal: %i/%i",game.score,game.win_length),
-            OFFSET_X + 180, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            cfg->OFFSET_X + 180, (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + (cfg->OFFSET_Y) + 20, 20, cfg->dark_green);
             /*Display remaining lives*/
             DrawText(TextFormat("Lives: %i",game.extra_lives),
-            OFFSET_X+340,CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20,20,dark_green);
+            cfg->OFFSET_X+340,(cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + (cfg->OFFSET_Y) + 20,20,cfg->dark_green);
 
             /*Display current booster and count down of speeding
             By Gemini
@@ -848,12 +889,12 @@ int main()
             if (game.IsSpeedBoosted())
             {
                 DrawText(TextFormat("SPEED: %.1fs", game.speed_boost_until - GetTime()),
-                         OFFSET_X + CELL_SIZE * CELL_COUNT_X - 140, OFFSET_Y - 40, 22, RED);
+                         cfg->OFFSET_X + (cfg->CELL_SIZE) * (cfg->CELL_COUNT_X) - 140, cfg->OFFSET_Y - 40, 22, RED);
             }
             if (GetTime() < game.booster_msg_until && !game.booster_msg.empty())
             {
                 DrawText(game.booster_msg.c_str(),
-                         OFFSET_X + 260, OFFSET_Y - 40, 22, dark_green);
+                         cfg->OFFSET_X + 260, cfg->OFFSET_Y - 40, 22, cfg->dark_green);
             }
 
             game.Draw();
@@ -879,13 +920,16 @@ int main()
             }
 
             BeginDrawing();
-            ClearBackground(green);
+            ClearBackground(cfg->green);
+            /*Draw the floating window*/
             DrawRectangleLinesEx(Rectangle{
-                (float)OFFSET_X - 5, (float)OFFSET_Y - 5,
-                (float)CELL_SIZE * CELL_COUNT_X + 10,
-                (float)CELL_SIZE * CELL_COUNT_Y + 10},5,dark_green);
-            DrawText("Snake Game", OFFSET_X, OFFSET_Y - 55, 40, WHITE);
-            DrawText(TextFormat("%i", game.score), OFFSET_X, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 10, 40, WHITE);
+                (float)((cfg->OFFSET_X) - 5), (float)((cfg->OFFSET_Y) - 5),
+                (float)((cfg->CELL_SIZE) * (cfg->CELL_COUNT_X) + 10),
+                (float)((cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + 10)},5,cfg->dark_green);
+            DrawText("Snake Game", cfg->OFFSET_X, cfg->OFFSET_Y - 55, 40, WHITE);
+            DrawText(TextFormat("%i", game.score), cfg->OFFSET_X, (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + cfg->OFFSET_Y + 10
+            , 40, WHITE);
+
             game.Draw();
             victory_menu.Draw(game.GetCurrentLength(), game.score);
             EndDrawing();
