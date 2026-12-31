@@ -14,10 +14,10 @@
 
 ### Booster system
 
-- [ ] Speed booster
+- [x] Speed booster (2026/12/31)
 
-- [ ] Size reducer
+- [x] Size reducer (2026/12/31)
 
-- [ ] Extra life
+- [x] Extra life (2026/12/31)
 
 ## Advanced part

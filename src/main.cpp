@@ -12,15 +12,31 @@ variable_name
 Color green={173,204,96,255};
 Color dark_green={43,51,24,255};
 
+/*Game setting******************************************************************************************************************/
 int CELL_SIZE=30,CELL_COUNT_X=25,CELL_COUNT_Y=25;/* Seperating the whole canvas into cells and each takes up 30x30 pixels.*/
 const int MIN_CELLS = 5, MAX_CELLS = 40;/*Limit the max and min amount of cells*/
 const int WINDOW_WIDTH=900,WINDOW_HEIGHT=900;/*Fix window size, so the game may not exceed the frame on itch.io*/
 const int BASE_OFFSET=75;
 int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
 int BARRIER_AMOUNT=1;
+/******************************************************************************************************************************/
 
+
+/*Map setting******************************************************************************************************************/
 const int DEFAULT_WIN_LENGTH = 10;      // Fix victory length for general map
 const float SMALL_MAP_WIN_RATIO = 0.5f; // Use 50% of block as victory length when map is too small
+/******************************************************************************************************************************/
+
+
+/*Booster setting**************************************************************************************************************/
+const int BOOSTER_CHANCE_PERCENT = 35;   // The ratio of triggering booster
+const double NORMAL_INTERVAL = 0.2;      // Regular movement period
+const double BOOST_INTERVAL = 0.1;       // Movement period when speeding
+const double SPEED_BOOST_DURATION = 5.0; // Lasting time of speeding
+const int SIZE_REDUCE_AMOUNT = 2;        
+const int MIN_SNAKE_LENGTH = 3;          // Minimum size
+const double INVINCIBLE_DURATION = 2.0;  // Invincible time when lives loss
+/******************************************************************************************************************************/
 
 
 enum GameState {MENU,PLAYING,VICTORY}; /*Differnt tab for start menu and playing game*/
@@ -103,8 +119,15 @@ public:
     }
         
     /*Draw the snake on the canvas*/
-    void Draw()
+    void Draw(bool is_invincible=false)
     {
+        /*Let the color of snake be dynamic*/
+        Color snake_color=dark_green;
+        if(is_invincible&&((int)(GetTime()*10)%2==0))
+        {
+            snake_color=Color{43,51,24,120};
+        }
+
         for(unsigned int i=0;i<body.size();i++)
         {
             float x=body[i].x;
@@ -114,7 +137,19 @@ public:
                 OFFSET_Y+y*CELL_SIZE,
                 (float)CELL_SIZE,(float)CELL_SIZE};
             /*So only the frame we see is offset. In other word, the position value of snake have offset with what we see*/
-            DrawRectangleRounded(segment,0.5,6,dark_green);
+            DrawRectangleRounded(segment,0.5,6,snake_color);
+        }
+    }
+
+    /*Shrink snake length by 'count' segments, keeping at least MIN_SNAKE_LENGTH
+    By Gemini
+    */
+    void Shrink(int count)
+    {
+        add_segment = false; // Deduct the increment by eating apple
+        for (int i = 0; i < count && (int)body.size() > MIN_SNAKE_LENGTH; ++i)
+        {
+            body.pop_back();
         }
     }
 
@@ -302,6 +337,13 @@ public:
     Sound wall_sound;
     bool won=false;
     int win_length=GetWinLength();
+    int extra_lives = 0;
+    double speed_boost_until = 0.0;
+    double invincible_until = 0.0;
+    std::string booster_msg = "";
+    double booster_msg_until = 0.0;
+
+    
     /*Constructor*/
     Game()
     {
@@ -317,6 +359,26 @@ public:
         CloseAudioDevice();
     }
 
+    /*By Gemini*/
+    bool IsSpeedBoosted() 
+    { 
+        return GetTime() < speed_boost_until; 
+    }
+
+    /*By Gemini*/
+    bool IsInvincible()
+    { 
+        return GetTime() < invincible_until; 
+    }
+
+    /*Get the present move interval
+    By Gemini
+    */
+    double GetMoveInterval()
+    {
+        return IsSpeedBoosted() ? BOOST_INTERVAL : NORMAL_INTERVAL;
+    }
+
     int GetCurrentLength()
     {
         return ((int)snake.body.size()+(snake.add_segment?1:0));
@@ -326,7 +388,7 @@ public:
     void Draw()
     {
         food.Draw();
-        snake.Draw();
+        snake.Draw(IsInvincible());
         barrier.Draw();
     }
 
@@ -336,11 +398,39 @@ public:
         if(running)
         {
             snake.Update();
-            CheckCollisionWithFood();
             CheckCollisionWithEdge();
+            if(!running)return;
+            CheckCollisionWithFood();
             CheckCollisionWithTail();
             CheckCollisionWithBarrier();
         }
+    }
+
+    /*Check whether booster can be triggered and which type
+    By Gemini
+    */
+    void TryTriggerBooster()
+    {
+        if (GetRandomValue(0, 99) >= BOOSTER_CHANCE_PERCENT) return;
+
+        int type = GetRandomValue(0, 2);
+        double now = GetTime();
+        if (type == 0)
+        {
+            speed_boost_until = now + SPEED_BOOST_DURATION;
+            booster_msg = "Speed Boost for 5s !";
+        }
+        else if (type == 1)
+        {
+            snake.Shrink(SIZE_REDUCE_AMOUNT);
+            booster_msg = "Size Reduced by 2";
+        }
+        else
+        {
+            ++extra_lives;
+            booster_msg = "Extra Life!";
+        }
+        booster_msg_until = now + 2.5;
     }
 
     /*Detect players' control*/
@@ -373,29 +463,72 @@ public:
     {
         if(Vector2Equals(snake.body[0],food.position))
         {
-            food.position=food.GenerateRamPos(snake.body,barrier.position);
             snake.add_segment=true;
             ++score;
             PlaySound(eat_sound);
 
             /*Check whether reach the voctory length immediately*/
-            if(GetCurrentLength()>=win_length)
+            if(score>=win_length)
             {
                 won=true;
                 running=false;
                 return ;
             }
+            
+            /*Check if victory first, if so there is no need to generate new apple and trigger booster*/
+            TryTriggerBooster();
+            food.position=food.GenerateRamPos(snake.body,barrier.position);
         }
 
     }
-    /*Check if snake hit the wall. Called by Update*/
+
+    /*Consume 1 extra life and grant temporary invincibility if possible
+    By Gemini
+    */
+    bool HandleFatalCollision()
+    {
+        /*True mean player can be alive
+        False mean die
+        */
+        if (IsInvincible()) return true;
+
+        if (extra_lives > 0)
+        {
+            --extra_lives;
+            invincible_until = GetTime() + INVINCIBLE_DURATION;
+            booster_msg = "Life Used! Invincible!";
+            booster_msg_until = GetTime() + 2.0;
+            PlaySound(wall_sound);
+            return true;
+        }
+        return false;
+
+    }
+
+    /*Check if snake hit the wall. Called by Update
+    Heavily modified by Gemini
+    */
     void CheckCollisionWithEdge()
     {
-        if(snake.body[0].x==CELL_COUNT_X || snake.body[0].x==-1)
+        /*Compact the detection of collision with wall into one boolean*/
+        bool is_hit_edge=(snake.body[0].x>=CELL_COUNT_X || snake.body[0].x<0||
+            snake.body[0].y>=CELL_COUNT_Y || snake.body[0].y<0);
+
+        if(!is_hit_edge)
         {
-            GameOver();
+            return;
         }
-        if(snake.body[0].y==CELL_COUNT_Y || snake.body[0].y==-1)
+        
+        if(HandleFatalCollision())
+        {
+            /*Teleport snake to the other side of map when collide*/
+            if (snake.body[0].x >= CELL_COUNT_X) snake.body[0].x = 0;
+            else if (snake.body[0].x < 0) snake.body[0].x = (float)(CELL_COUNT_X - 1);
+
+            if (snake.body[0].y >= CELL_COUNT_Y) snake.body[0].y = 0;
+            else if (snake.body[0].y < 0) snake.body[0].y = (float)(CELL_COUNT_Y - 1);
+        }
+        else
         {
             GameOver();
         }
@@ -408,7 +541,10 @@ public:
         headless_body.pop_front();
         if(ElementInDeque(snake.body[0],headless_body))
         {
-            GameOver();
+            if (!HandleFatalCollision())
+            {
+                GameOver();
+            }
         }
     }
 
@@ -417,8 +553,23 @@ public:
     {
         if(Vector2Equals(snake.body[0],barrier.position))
         {
-            GameOver();
+            if (!HandleFatalCollision())
+            {
+                GameOver();
+            }
         }
+    }
+
+    /*Reset the booster state
+    By Gemini
+    */
+    void ClearBoosterState()
+    {
+        extra_lives = 0;
+        speed_boost_until = 0.0;
+        invincible_until = 0.0;
+        booster_msg = "";
+        booster_msg_until = 0.0;
     }
 
     void GameOver()
@@ -427,6 +578,7 @@ public:
         barrier.position=barrier.GenerateRamPos(snake.body);
         /*Draw barrier first, so food can check if it collide with barrier*/
         food.position=food.GenerateRamPos(snake.body,barrier.position);/*The objects spawned later check for collision with spawned objects*/
+        ClearBoosterState();
         running=false;
         score=0;
         PlaySound(wall_sound);
@@ -442,6 +594,7 @@ public:
         barrier.position = barrier.GenerateRamPos(snake.body);
         food.position = food.GenerateRamPos(snake.body, barrier.position);
         win_length=GetWinLength();
+        ClearBoosterState();
         running = true;
         won=false;
         score = 0;
@@ -583,7 +736,7 @@ public:
     }
 
     /*Draw winning UI*/
-    void Draw(int current_length, int win_length, int score)
+    void Draw(int current_length, int score)
     {
         // A translucent mask, keep the last frame of the game.
         DrawRectangle(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, Color{0, 0, 0, 150});
@@ -594,7 +747,7 @@ public:
         DrawRectangleRoundedLinesEx(panel, 0.08f, 8, 4, dark_green);
 
         DrawText("YOU WIN!", 340, 275, 48, dark_green);
-        DrawText(TextFormat("Length: %i / %i", current_length, win_length), 335, 340, 24, dark_green);
+        DrawText(TextFormat("Length: %i ", current_length), 390, 340, 24, dark_green);
         DrawText(TextFormat("Score: %i", score), 390, 375, 24, dark_green);
 
         DrawRectangleRounded(replay_btn, 0.25f, 6, dark_green);
@@ -659,7 +812,7 @@ int main()
             game.PlayerControl();
             
             /*Updating*/
-            if(EventTrigger(0.2,&last_update_time))
+            if(EventTrigger(game.GetMoveInterval(),&last_update_time))
             {
                 game.Update();
                 if(game.won)
@@ -679,10 +832,30 @@ int main()
 
 
             DrawText("Snake Game", OFFSET_X,OFFSET_Y-55,40,WHITE);
-            DrawText(TextFormat("%i",game.score),OFFSET_X,CELL_SIZE*CELL_COUNT_Y+OFFSET_Y+10,40,WHITE);
+            DrawText(TextFormat("%i",game.score)
+            ,OFFSET_X,CELL_SIZE*CELL_COUNT_Y+OFFSET_Y+10,40,WHITE);
             DrawText("M: Menu", OFFSET_X + 80, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
-            DrawText("Goal :",OFFSET_X + 180, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
-            DrawText(TextFormat("%i",game.win_length),OFFSET_X + 245, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            /*Display the winning condition*/
+            DrawText(TextFormat("Goal: %i/%i",game.score,game.win_length),
+            OFFSET_X + 180, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20, 20, dark_green);
+            /*Display remaining lives*/
+            DrawText(TextFormat("Lives: %i",game.extra_lives),
+            OFFSET_X+340,CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 20,20,dark_green);
+
+            /*Display current booster and count down of speeding
+            By Gemini
+            */
+            if (game.IsSpeedBoosted())
+            {
+                DrawText(TextFormat("SPEED: %.1fs", game.speed_boost_until - GetTime()),
+                         OFFSET_X + CELL_SIZE * CELL_COUNT_X - 140, OFFSET_Y - 40, 22, RED);
+            }
+            if (GetTime() < game.booster_msg_until && !game.booster_msg.empty())
+            {
+                DrawText(game.booster_msg.c_str(),
+                         OFFSET_X + 260, OFFSET_Y - 40, 22, dark_green);
+            }
+
             game.Draw();
 
             EndDrawing();
@@ -714,7 +887,7 @@ int main()
             DrawText("Snake Game", OFFSET_X, OFFSET_Y - 55, 40, WHITE);
             DrawText(TextFormat("%i", game.score), OFFSET_X, CELL_SIZE * CELL_COUNT_Y + OFFSET_Y + 10, 40, WHITE);
             game.Draw();
-            victory_menu.Draw(game.GetCurrentLength(), game.win_length, game.score);
+            victory_menu.Draw(game.GetCurrentLength(), game.score);
             EndDrawing();
         }
 
