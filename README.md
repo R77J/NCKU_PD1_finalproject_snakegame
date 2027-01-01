@@ -1,4 +1,4 @@
-# Very Cool Snake Game
+# Snake Game
 
 <!--
 Program Design (I) — Final Project (Snake) · NCKU CSIE
@@ -60,10 +60,7 @@ Use the makefile
 
 ### Extra Part
 
-<List what you added beyond the basic game. For each item, say what it is AND which tools / libraries / techniques you used to build it.>
-
-- <Feature 1 — what it is; tools/techniques used>
-- <Feature 2 — what it is; tools/techniques used>
+- <Feature 1 — The snake can strafe to left or right by pressing Q/E>
 
 ## Tools and Libraries Used
 

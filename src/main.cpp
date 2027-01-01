@@ -31,7 +31,7 @@ struct GameConfig
 
 
     /*Map setting******************************************************************************************************************/
-    const int DEFAULT_WIN_LENGTH = 10;      // Fix victory length for general map
+    const int DEFAULT_WIN_LENGTH = 20;      // Fix victory length for general map
     const float SMALL_MAP_WIN_RATIO = 0.5f; // Use 50% of block as victory length when map is too small
     /******************************************************************************************************************************/
 
@@ -47,6 +47,9 @@ struct GameConfig
     /******************************************************************************************************************************/
 
 
+    /*Strafe setting***************************************************************************************************************/
+    const double STRAFE_COOLDOWN = 1.0; // Cooldown time (seconds) for sideways shift
+    /******************************************************************************************************************************/
 };
 
 enum GameState {MENU,PLAYING,VICTORY}; /*Differnt tab for start menu and playing game*/
@@ -208,6 +211,37 @@ public:
         }
     }
 
+    /*Shift the entire snake sideways by 'offset' if every segment stays in range and clear of barrier
+    By Gemini
+    */
+    bool TryShift(Vector2 offset, Vector2 barrier_pos, bool ignore_barrier)
+    {
+
+        /*Block the strafe that would let snake hit on the wall or barrier*/
+        for (unsigned int i = 0; i < body.size(); ++i)
+        {
+            Vector2 next = Vector2Add(body[i], offset);
+            bool out_of_range = (next.x < 0 || next.x >= cfg->CELL_COUNT_X ||
+                                  next.y < 0 || next.y >= cfg->CELL_COUNT_Y);
+            if (out_of_range)
+            {
+                return false;
+            }
+            if (!ignore_barrier && Vector2Equals(next, barrier_pos))
+            {
+                return false;
+            }
+        }
+
+        /*If previous doesn't return, start shifting*/
+        for (unsigned int i = 0; i < body.size(); ++i)
+        {
+            body[i] = Vector2Add(body[i], offset);
+        }
+        prev_tail = Vector2Add(prev_tail, offset); // Update the position of prev_tail on strafe
+        return true;
+    }
+
     /*Reset snake to original position and length*/
     void Reset()
     {
@@ -358,6 +392,7 @@ public:
     double invincible_until = 0.0;
     std::string booster_msg = "";
     double booster_msg_until = 0.0;
+    double strafe_cooldown_until = 0.0;
 
     
     /*Constructor*//*member initializer list*/
@@ -378,6 +413,35 @@ public:
         UnloadSound(eat_sound);
         UnloadSound(wall_sound);
         CloseAudioDevice();
+    }
+
+    /*By Gemini*/
+    bool IsStrafeCooling()
+    {
+        return GetTime() <= strafe_cooldown_until;
+    }
+
+    /*Perform sideways strafe: is_left = true (Q), false (E)
+    By Gemini
+    */
+    void TryStrafe(bool is_left)
+    {
+        if (!running || IsStrafeCooling()) return;
+
+        /*The cordination of raylib : +x right +y down
+        relative left : (dir.y,-dir.x)
+        relative right : (-dir.y,-dir.x)
+        */
+        Vector2 offset = is_left
+            ? Vector2{snake.direction.y, -snake.direction.x}
+            : Vector2{-snake.direction.y, snake.direction.x};
+
+        /*If shift success, update cooling time*/
+        if (snake.TryShift(offset, barrier.position, IsInvincible()))
+        {
+            strafe_cooldown_until = GetTime() + cfg->STRAFE_COOLDOWN;
+            CheckCollisionWithFood(); // Check whether snake can eat apple on strafting
+        }
     }
 
     /*By Gemini*/
@@ -476,6 +540,14 @@ public:
         {
             snake.QueueDirection({1,0});
             running=true;
+        }
+        else if(IsKeyPressed(KEY_Q))
+        {
+            TryStrafe(true);//shift left
+        }
+        else if(IsKeyPressed(KEY_E))
+        {
+            TryStrafe(false);//shift right
         }
     }
 
@@ -604,6 +676,7 @@ public:
         ClearBoosterState();
         running=false;
         score=0;
+        strafe_cooldown_until=0.0;
         PlaySound(wall_sound);
 
     }
@@ -621,6 +694,7 @@ public:
         running = true;
         won=false;
         score = 0;
+        strafe_cooldown_until=0.0;
     }
 };
 
@@ -848,7 +922,12 @@ int main()
 
             /*Event handling*/
             game.PlayerControl();
-            
+            /*Strafe may cause victory.*/
+            if(game.won)
+            {
+                state=VICTORY;
+                continue;
+            }
             /*Updating*/
             if(EventTrigger(game.GetMoveInterval(),&last_update_time))
             {
@@ -895,6 +974,19 @@ int main()
             {
                 DrawText(game.booster_msg.c_str(),
                          cfg->OFFSET_X + 260, cfg->OFFSET_Y - 40, 22, cfg->dark_green);
+            }
+
+            /*Display strafe status*/
+            if (!game.IsStrafeCooling())
+            {
+                DrawText("Q/E: Strafe", cfg->OFFSET_X + 440,
+                         (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + (cfg->OFFSET_Y) + 20, 20, cfg->dark_green);
+            }
+            else
+            {
+                DrawText(TextFormat("Q/E: %.1fs", game.strafe_cooldown_until - GetTime()),
+                         cfg->OFFSET_X + 440,
+                         (cfg->CELL_SIZE) * (cfg->CELL_COUNT_Y) + (cfg->OFFSET_Y) + 20, 20, RED);
             }
 
             game.Draw();
