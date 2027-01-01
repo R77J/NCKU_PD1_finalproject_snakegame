@@ -61,7 +61,7 @@ In this game, players need to control the snake to eat apple on the map while tr
 - C++ standard library
 - raylib
 
-## Use of Generative AI  (required)
+## Use of Generative AI
 
 This project heavily use AI (Gemini) to generate the code.
 
