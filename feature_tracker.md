@@ -21,3 +21,7 @@
 - [x] Extra life (2026/12/31)
 
 ## Advanced part
+
+- Special movement: Strafe (2027/1/1)
+
+- Barrier increment when apple is eaten (2027/1/1)

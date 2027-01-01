@@ -3,6 +3,7 @@
 #include <deque>
 #include <raymath.h>
 #include <string>
+#include <vector>
 
 /*
 FunctionName
@@ -27,6 +28,7 @@ struct GameConfig
     const int BASE_OFFSET=75;
     int OFFSET_X=BASE_OFFSET,OFFSET_Y=BASE_OFFSET;
     int BARRIER_AMOUNT=1;
+    const float MAX_BARRIER_RATIO = 0.08f;
     /******************************************************************************************************************************/
 
 
@@ -114,6 +116,31 @@ int GetWinLength(GameConfig *cfg)
     return (ratio_target < cfg->DEFAULT_WIN_LENGTH) ? ratio_target : cfg->DEFAULT_WIN_LENGTH;
 }
 
+
+/*Check if a coordinate in vector
+By Gemini
+*/
+bool ElementInVector(Vector2 element, std::vector<Vector2> *vec)
+{
+    for (unsigned int i = 0; i < (*vec).size(); ++i)
+    {
+        if (Vector2Equals(element, (*vec)[i]))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*Calculate max barrier amount
+By Gemini
+*/
+int GetMaxBarriers(GameConfig *cfg)
+{
+    int total_cells = cfg->CELL_COUNT_X * cfg->CELL_COUNT_Y;
+    int max_b = (int)(total_cells * cfg->MAX_BARRIER_RATIO);
+    return (max_b < 1) ? 1 : max_b;
+}
 
 class Snake
 {
@@ -214,7 +241,7 @@ public:
     /*Shift the entire snake sideways by 'offset' if every segment stays in range and clear of barrier
     By Gemini
     */
-    bool TryShift(Vector2 offset, Vector2 barrier_pos, bool ignore_barrier)
+    bool TryShift(Vector2 offset, std::vector <Vector2> *barrier_pos, bool ignore_barrier)
     {
 
         /*Block the strafe that would let snake hit on the wall or barrier*/
@@ -227,7 +254,7 @@ public:
             {
                 return false;
             }
-            if (!ignore_barrier && Vector2Equals(next, barrier_pos))
+            if (!ignore_barrier && ElementInVector(next, barrier_pos))
             {
                 return false;
             }
@@ -265,7 +292,7 @@ public:
     Vector2 position;
     Texture2D texture;
     /*constructor : called when object is created*/
-    Food(struct GameConfig *game_config_variable,std::deque <Vector2> snake_body,Vector2 barrier)
+    Food(struct GameConfig *game_config_variable,std::deque <Vector2> snake_body,std::vector <Vector2> *barrier)
     :cfg(game_config_variable)
     {
         
@@ -304,11 +331,11 @@ public:
         return Vector2{x,y};
     }
     /*Generate random position for food*/
-    Vector2 GenerateRamPos(std::deque <Vector2> snake_body,Vector2 barrier)
+    Vector2 GenerateRamPos(std::deque <Vector2> snake_body,std::vector <Vector2> *barrier)
     {
         
         Vector2 position=GenerateRamPosCell();
-        while(ElementInDeque(position,snake_body)||Vector2Equals(position,barrier))/*Check if food will spawn on the snake*/
+        while(ElementInDeque(position,snake_body)||ElementInVector(position,barrier))/*Check if food will spawn on the snake*/
         {
             position=GenerateRamPosCell();
         }
@@ -321,7 +348,7 @@ class Barrier
 {
 public:
     GameConfig *cfg;
-    Vector2 position;
+    std::vector <Vector2> position;
     Texture2D texture;
     /*Constructor*/
     Barrier(struct GameConfig *game_config_variable,std::deque <Vector2> snake_body):cfg(game_config_variable)
@@ -331,7 +358,6 @@ public:
         where .exe lives, be care for the file route.*/
         texture=LoadTextureFromImage(image);
         UnloadImage(image);
-        position=GenerateRamPos(snake_body);//GenerateRamPos(snake_body);
     }
     /*Destroyer*/
     ~Barrier()
@@ -344,10 +370,13 @@ public:
     void Draw()
     {
         Rectangle src = {0, 0, (float)texture.width, (float)texture.height};
-        Rectangle dest = {(float)((cfg->OFFSET_X) + position.x * (cfg->CELL_SIZE)),
-                          (float)((cfg->OFFSET_Y) + position.y * (cfg->CELL_SIZE)),
-                          (float)(cfg->CELL_SIZE), (float)(cfg->CELL_SIZE)};
-        DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
+        for(unsigned int i=0;i<position.size();++i)
+        {
+            Rectangle dest = {(float)((cfg->OFFSET_X) + position[i].x * (cfg->CELL_SIZE)),
+                            (float)((cfg->OFFSET_Y) + position[i].y * (cfg->CELL_SIZE)),
+                            (float)(cfg->CELL_SIZE), (float)(cfg->CELL_SIZE)};
+            DrawTexturePro(texture, src, dest, Vector2{0, 0}, 0.0f, WHITE);
+        }
     }
     Vector2 GenerateRamPosCell()
     {
@@ -365,6 +394,42 @@ public:
             position=GenerateRamPosCell();
         }
         return position;
+    }
+
+    /*Reset to 1 initial barrier
+    By Gemini
+    */
+    void Reset(std::deque<Vector2> snake_body)
+    {
+        position.clear();
+        position.push_back(GenerateRamPos(snake_body));
+    }
+
+    /*Add 1 new barrier if under the map-size cap
+    By Gemini
+    */
+    void AddBarrier(std::deque<Vector2> snake_body, Vector2 food_pos)
+    {
+        int max_barriers = GetMaxBarriers(cfg);
+        if ((int)position.size() >= max_barriers) return;
+
+        int total_cells = cfg->CELL_COUNT_X * cfg->CELL_COUNT_Y;
+        if ((int)snake_body.size() + (int)position.size() + 1 >= total_cells) return;
+
+        Vector2 pos = GenerateRamPosCell();
+        int tries = 0;
+        /*Check if barrier is on snake, food and is around snake head
+        If try too many time, just generate anyway
+        */
+        while (ElementInDeque(pos, snake_body) ||
+               Vector2Equals(pos, food_pos) ||
+               ElementInVector(pos, &position) ||
+               (tries < 30 && abs((int)pos.x - (int)snake_body[0].x) + abs((int)pos.y - (int)snake_body[0].y) <= 2))
+        {
+            pos = GenerateRamPosCell();
+            ++tries;
+        }
+        position.push_back(pos);
     }
 
 };
@@ -400,7 +465,7 @@ public:
     :cfg(game_config_variable),
     snake(game_config_variable),
     barrier(game_config_variable,snake.body),
-    food(game_config_variable,snake.body,barrier.position),
+    food(game_config_variable,snake.body,&barrier.position),
     win_length(GetWinLength(game_config_variable))
     {
         InitAudioDevice();
@@ -428,7 +493,7 @@ public:
     {
         if (!running || IsStrafeCooling()) return;
 
-        /*The cordination of raylib : +x right +y down
+        /*The coordination of raylib : +x right +y down
         relative left : (dir.y,-dir.x)
         relative right : (-dir.y,-dir.x)
         */
@@ -437,7 +502,7 @@ public:
             : Vector2{-snake.direction.y, snake.direction.x};
 
         /*If shift success, update cooling time*/
-        if (snake.TryShift(offset, barrier.position, IsInvincible()))
+        if (snake.TryShift(offset, &barrier.position, IsInvincible()))
         {
             strafe_cooldown_until = GetTime() + cfg->STRAFE_COOLDOWN;
             CheckCollisionWithFood(); // Check whether snake can eat apple on strafting
@@ -572,7 +637,8 @@ public:
             
             /*Check if victory first, if so there is no need to generate new apple and trigger booster*/
             TryTriggerBooster();
-            food.position=food.GenerateRamPos(snake.body,barrier.position);
+            food.position=food.GenerateRamPos(snake.body,&barrier.position);
+            barrier.AddBarrier(snake.body, food.position);
         }
 
     }
@@ -646,7 +712,7 @@ public:
     /*Check if the head hit the barrier. Called by Update*/
     void CheckCollisionWithBarrier()
     {
-        if(Vector2Equals(snake.body[0],barrier.position))
+        if(ElementInVector(snake.body[0],&barrier.position))
         {
             if (!HandleFatalCollision())
             {
@@ -670,9 +736,9 @@ public:
     void GameOver()
     {
         snake.Reset();
-        barrier.position=barrier.GenerateRamPos(snake.body);
+        barrier.Reset(snake.body);
         /*Draw barrier first, so food can check if it collide with barrier*/
-        food.position=food.GenerateRamPos(snake.body,barrier.position);/*The objects spawned later check for collision with spawned objects*/
+        food.position=food.GenerateRamPos(snake.body,&barrier.position);/*The objects spawned later check for collision with spawned objects*/
         ClearBoosterState();
         running=false;
         score=0;
@@ -687,8 +753,8 @@ public:
     void ResetForNewMap()
     {
         snake.Reset();
-        barrier.position = barrier.GenerateRamPos(snake.body);
-        food.position = food.GenerateRamPos(snake.body, barrier.position);
+        barrier.Reset(snake.body);
+        food.position = food.GenerateRamPos(snake.body, &barrier.position);
         win_length=GetWinLength(cfg);
         ClearBoosterState();
         running = true;
